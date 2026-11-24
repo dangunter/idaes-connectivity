@@ -149,7 +149,11 @@ def py_main(args) -> int:
 
 
 def _code_main(args):
-    options = {"stream_labels": args.labels, "direction": args.direction}
+    options = {
+        "stream_labels": args.labels,
+        "direction": args.direction,
+        "unit_class": args.unit_class,
+    }
     conn_kw = {}
     if args.fs is not None:
         conn_kw["model_flowsheet_attr"] = args.fs
@@ -341,6 +345,11 @@ def main(command_line=None):
         help="For Mermaid images, scale diagram size by an integer factor",
         default=1,
         type=int,
+    )
+    p.add_argument(
+        "--unit-class",
+        action="store_true",
+        help="For Mermaid diagrams, append the component's class name",
     )
     _add_log_options(p)
 
