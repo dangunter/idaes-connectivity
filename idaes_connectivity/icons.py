@@ -53,12 +53,12 @@ class IconConfig:
         self._dg = self._default_group()
 
     def set_default_group(self, group: str):
-        if group not in self.config[self.K_GROUPS]:
+        if group not in self.config[self._K_GROUPS]:
             raise ValueError(f"Group '{group}' not found")
         self._dg = group
 
     def _default_group(self) -> str:
-        mappings = self.config[self.K_GROUPS]
+        mappings = self.config[self._K_GROUPS]
 
         # if no groups, raise error
         if not mappings:
@@ -75,7 +75,7 @@ class IconConfig:
                     )
                 default_group_name = k
             try:
-                _n, _v = v[self.K_NPM_PACKAGE_NAME], v[self.K_NPM_PACKAGE_VERSION]
+                _n, _v = v[self._K_NPM_PACKAGE_NAME], v[self._K_NPM_PACKAGE_VERSION]
             except KeyError as e:
                 raise ValueError(f"Missing required key in group '{k}': {e}")
 
@@ -90,20 +90,25 @@ class IconConfig:
 
         return default_group_name
 
-    def get_icon(self, clazz: str | type, group: str | None = None) -> IconData:
+    def get_icon(self, obj, group: str | None = None) -> IconData:
         # determine which mapping to use
         if group is None:
-            m, group = self.config[self.K_GROUPS][self._dg], self._dg
+            m, group = self.config[self._K_GROUPS][self._dg], self._dg
         else:
-            m = self.config[self.K_GROUPS].get(group)
+            m = self.config[self._K_GROUPS].get(group)
             if not m:
                 raise ValueError(f"No mapping found for group '{group}'")
 
-        # get class name
-        if isinstance(clazz, type):
-            class_name = f"{clazz.__module__}.{clazz.__name__}"
+        # get fully qualified class name
+        if hasattr(obj, "__declared_name__"):
+            # use special ProcessBlock attributes for fully qualified name
+            class_name = f"{obj.__declared_module__}.{obj.__declared_name__}"
+        elif isinstance(obj, str):
+            # use user-provided value
+            class_name = obj
         else:
-            class_name = str(clazz)
+            # default to using the object's class module and name
+            class_name = obj.__class__.__module__ + "." + obj.__class__.__name__
 
         # find matching icon for class
         pkg = m.get(self._K_DEFAULT_PACKAGE, "")
@@ -135,8 +140,8 @@ class IconConfig:
             icon_base_name=iname,
             icon_variant=ivariant,
             class_name=class_name,
-            npm_package_name=m[self.K_NPM_PACKAGE_NAME],
-            npm_version=m[self.K_NPM_PACKAGE_VERSION],
+            npm_package_name=m[self._K_NPM_PACKAGE_NAME],
+            npm_version=m[self._K_NPM_PACKAGE_VERSION],
         )
 
 
