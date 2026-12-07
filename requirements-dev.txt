@@ -8,7 +8,10 @@ pytest-cov
 jupyter-book
 # program
 pydantic>=2
-idaes-pse
+
+# idaes-pse
+git+https://github.com/IDAES/idaes-pse@refs/pull/1895/head
+
 requests
 
 --editable .
