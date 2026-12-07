@@ -3,7 +3,7 @@ Configure icons
 """
 
 from dataclasses import dataclass
-from io import IOBase
+from io import IOBase, StringIO
 from pathlib import Path
 import yaml
 
@@ -13,24 +13,24 @@ class IconData:
     """Data class representing icon for a given class.
 
     Attributes:
-        icon_base_name (str): The base name of the icon.
-        icon_variant (str | None): The variant of the icon, if any.
+        base_name (str): The name of the icon without extra/variant.
+        extra_name (str | None): The extra (variant) name of the icon, if any.
         class_name (str): The fully qualified class name.
         npm_package_name (str): The name of the associated npm package.
         npm_version (str): The version of the associated npm package.
     """
 
-    icon_base_name: str
-    icon_variant: str | None
+    base_name: str
+    extra_name: str | None
     class_name: str
     npm_package_name: str
     npm_version: str
 
     @property
-    def icon_name(self) -> str:
-        if self.icon_variant is None:
-            return self.icon_base_name
-        return f"{self.icon_base_name}-{self.icon_variant}"
+    def name(self) -> str:
+        if self.extra_name is None:
+            return self.base_name
+        return f"{self.base_name}-{self.extra_name}"
 
 
 class IconConfig:
@@ -38,21 +38,38 @@ class IconConfig:
 
     # config keys (poor-man's schema)
     _K_DEFAULT_PACKAGE = "default_python_package"
+    _K_DEFAULT_ICON = "default_icon"
     _K_CLASS_ICONS = "class_icons"
     _K_IS_DEFAULT = "is_default"
     _K_GROUPS = "icon_groups"
     _K_NPM_PACKAGE_NAME = "npm_package_name"
     _K_NPM_PACKAGE_VERSION = "npm_package_version"
 
-    def __init__(self, config_file: Path | IOBase):
-        if isinstance(config_file, IOBase):
-            self.config = yaml.safe_load(config_file)
+    def __init__(self, config: Path | IOBase | str | dict):
+        """Constructor.
+
+        Args:
+            config: Configuration input. May be specified as a path to a
+                    configuration file (in YAML format), an existing open
+                    file, a string with the contents of a configuration file,
+                    or a dictionary representing the parsed contents of a
+                    configuration file. See class documentation for configuration
+                    file format.
+        """
+        if isinstance(config, IOBase):
+            self.config = yaml.safe_load(config)
+        elif isinstance(config, str):
+            config_io = StringIO(config)
+            self.config = yaml.safe_load(config_io)
+        elif isinstance(config, dict):
+            self.config = config
         else:
-            with open(config_file, "r") as f:
+            with open(config, "r") as f:
                 self.config = yaml.safe_load(f)
         self._dg = self._default_group()
 
     def set_default_group(self, group: str):
+        """Set group to use in for other methods, when none is specified."""
         if group not in self.config[self._K_GROUPS]:
             raise ValueError(f"Group '{group}' not found")
         self._dg = group
@@ -79,6 +96,7 @@ class IconConfig:
             except KeyError as e:
                 raise ValueError(f"Missing required key in group '{k}': {e}")
 
+        # require (or infer) default group
         if default_group_name is None:
             if len(mappings) == 1:
                 # special case, don't require default group marker if 1 group
@@ -88,9 +106,47 @@ class IconConfig:
                     f"No icon_group marked as default and multiple groups exist. Available mappings: {', '.join(list(mappings.keys()))}"
                 )
 
+        # require default group to have a default icon
+        if self._K_DEFAULT_ICON not in mappings[default_group_name]:
+            raise ValueError(
+                f"Default icon group {default_group_name} "
+                f"does not define a default icon ({self._K_DEFAULT_ICON})"
+            )
         return default_group_name
 
-    def get_icon(self, obj, group: str | None = None) -> IconData:
+    def default_icon(self, group=None) -> IconData | None:
+        """Get the icon to use, if no specific one is found."""
+        if group is None:
+            group = self._dg
+        groups = self.config[self._K_GROUPS]
+        group_cfg = groups.get(group, None)
+        if group_cfg:
+            name = group_cfg.get(self._K_DEFAULT_ICON, None)
+            return IconData(
+                base_name=name,
+                extra_name=None,
+                class_name="DEFAULT",
+                npm_package_name=group_cfg[self._K_NPM_PACKAGE_NAME],
+                npm_version=group_cfg[self._K_NPM_PACKAGE_VERSION],
+            )
+        else:
+            icon = None
+        return icon
+
+    def get_icon_class(self, obj) -> str:
+        """Get fully qualified icon class name for object."""
+        if isinstance(obj, str):
+            # use user-provided value
+            class_name = obj
+        elif hasattr(obj, "__declared_name__"):
+            # use special ProcessBlock attributes for fully qualified name
+            class_name = f"{obj.__declared_module__}.{obj.__declared_name__}"
+        else:
+            # default to using the object's class module and name
+            class_name = obj.__module__ + "." + obj.__name__
+        return class_name
+
+    def get_icon(self, obj, group: str | None = None) -> IconData | None:
         # determine which mapping to use
         if group is None:
             m, group = self.config[self._K_GROUPS][self._dg], self._dg
@@ -99,16 +155,10 @@ class IconConfig:
             if not m:
                 raise ValueError(f"No mapping found for group '{group}'")
 
-        # get fully qualified class name
-        if hasattr(obj, "__declared_name__"):
-            # use special ProcessBlock attributes for fully qualified name
-            class_name = f"{obj.__declared_module__}.{obj.__declared_name__}"
-        elif isinstance(obj, str):
-            # use user-provided value
-            class_name = obj
-        else:
-            # default to using the object's class module and name
-            class_name = obj.__class__.__module__ + "." + obj.__class__.__name__
+        try:
+            class_name = self.get_icon_class(obj)
+        except AttributeError as err:
+            raise ValueError("Cannot create class name for {obj}: {err}")
 
         # find matching icon for class
         pkg = m.get(self._K_DEFAULT_PACKAGE, "")
@@ -127,9 +177,7 @@ class IconConfig:
                 icon_name = v
                 break
         if not icon_name:
-            raise ValueError(
-                f"No icon found for class '{class_name}' in group '{group}'"
-            )
+            return self.default_icon(group)
 
         # split out icon variant, if any
         iname, ivariant = (
@@ -137,8 +185,8 @@ class IconConfig:
         )
 
         return IconData(
-            icon_base_name=iname,
-            icon_variant=ivariant,
+            base_name=iname,
+            extra_name=ivariant,
             class_name=class_name,
             npm_package_name=m[self._K_NPM_PACKAGE_NAME],
             npm_version=m[self._K_NPM_PACKAGE_VERSION],
@@ -151,6 +199,7 @@ icon_groups:
         default_python_package: idaes.models.unit_models
         npm_package_name: prommis/idaes-icons
         npm_package_version: 0.1.1
+        default_icon = "foo"
         class_icons:
             cstr.CSTR: icon1
             $idaes.models.unit_models.ExampleClass: icon2
