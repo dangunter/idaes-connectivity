@@ -1,0 +1,38 @@
+icon_groups:
+  idaes:
+    default_icon: default
+    default_python_package: idaes.models.unit_models
+    npm_package_name: prommis/idaes-icons
+    npm_package_version: 0.1.1
+    class_icons:
+      compressor: compressor
+      cooler: cooler
+      expander: expander
+      fan: fan
+      feed: feed
+      flash: flash
+      heat-exchanger-1: heat-exchanger-1
+      heat-exchanger-3: heat-exchanger-3
+      heater-1: heater-1
+      heater-1-flipped: heater-1-flipped
+      heater-2: heater-2
+      horizontal-flash: horizontal-flash
+      mixer: mixer
+      mixer-flipped: mixer-flipped
+      packed-column-1: packed-column-1
+      packed-column-2: packed-column-2
+      packed-column-3: packed-column-3
+      packed-column-4: packed-column-4
+      product: product
+      pump: pump
+      reactor-c: reactor-c
+      reactor-e: reactor-e
+      reactor-g: reactor-g
+      reactor-pfr: reactor-pfr
+      reactor-s: reactor-s
+      splitter: splitter
+      splitter-flipped: splitter-flipped
+      tray-column-1: tray-column-1
+      tray-column-2: tray-column-2
+      tray-column-3: tray-column-3
+      tray-column-4: tray-column-4
