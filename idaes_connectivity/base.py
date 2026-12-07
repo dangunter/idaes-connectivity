@@ -863,9 +863,13 @@ class Mermaid(Formatter):
                     node_str = self._node_icon_def(abbr, node_name, icon_name)
                     icon_nodes.append(abbr)
                 else:
-                    node_str = self._node_generic_def(abbr, node_name, node_class)
+                    node_str = self._node_generic_def(
+                        abbr, node_name, node_class, unit_name=name
+                    )
             else:
-                node_str = self._node_generic_def(abbr, node_name, node_class)
+                node_str = self._node_generic_def(
+                    abbr, node_name, node_class, unit_name=name
+                )
             outfile.write(f"{i}{node_str}\n")
         # Streams
         for abbr, s in self._get_mermaid_streams():
@@ -880,13 +884,13 @@ class Mermaid(Formatter):
             node_list = ",".join(icon_nodes)
             outfile.write(f"class {node_list} idaesUnit;\n")
 
-    def _node_generic_def(self, abbr: str, name: str, clazz: str):
+    def _node_generic_def(self, abbr: str, name: str, clazz: str, unit_name: str):
         # plain or key/value
         nclass = f"::{clazz}" if self._unit_class else ""
         node_str_base = f"{abbr}{nclass}[{name}"
         if self._unit_values:
             # key/value
-            if values := self._conn.unit_values[name]:
+            if values := self._conn.unit_values[unit_name]:
                 # key/value with values
                 values_str = "\n".join((f"{k}={v}" for k, v in values.items()))
                 node_str = f"{node_str_base}\n{values_str}]"
@@ -1053,13 +1057,36 @@ class MermaidHtml(Formatter):
             _log.debug(f"_begin_ write MermaidJS HTML to '{filename}'")
         f.write("<!DOCTYPE html>\n")
         f.write("<html>\n<head>\n")
-        f.write(
-            "<script src='https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js'></script>\n"
-        )
+        f.write(mmd_script)
         f.write("</head>\n<body>\n")
-        f.write("<div class='mermaid'>\n")
+        f.write("<pre class='mermaid'>\n")
+        f.write(mmd_config)
         f.write(self._mmd.write(None))
-        f.write("\n</div>\n")
+        f.write("\n</pre\n")
+        f.write(mmd_script)
         f.write("</body>\n</html>\n")
         if _log.isEnabledFor(logging.DEBUG):
             _log.debug(f"_end_ write MermaidJS HTML to '{filename}'")
+
+
+mmd_icons_ver = "0.1.1"
+mmd_script = f"""
+    <script type="module">
+    import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@12/dist/mermaid.esm.min.mjs';
+    import {{ icons }} from 'https://cdn.jsdelivr.net/npm/@prommis/idaes-icons@{mmd_icons_ver}/index.mjs';
+
+    mermaid.initialize({{ startOnLoad: true }});
+    mermaid.registerIconPacks([
+        {{
+            name: icons.prefix, // To use the prefix defined in the icon pack
+            icons,
+        }},
+    ]);
+    </script>
+"""
+mmd_config = """
+ ---
+ config:
+ theme: redux-dark
+ ---
+"""
