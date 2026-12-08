@@ -55,7 +55,7 @@ idaes-conn = "idaes_connectivity.cli:main"
 packages = ["idaes_connectivity", "idaes_connectivity.tests", "idaes_connectivity.images"]
 
 [tool.setuptools.package-data]
-idaes_connectivity = ["images/*.png", "images/*.svg"]
+idaes_connectivity = ["images/*.png", "images/*.svg", "data/*.yaml"]
 
 [tool.setuptools.dynamic]
 version = {attr = "idaes_connectivity.version.VERSION"}

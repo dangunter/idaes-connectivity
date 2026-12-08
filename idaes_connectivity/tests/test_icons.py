@@ -1,8 +1,25 @@
+###############################################################################
+# PrOMMiS was produced under the DOE Process Optimization and Modeling
+# for Minerals Sustainability (“PrOMMiS”) initiative, and is
+# Copyright © 2024-2025 by the software owners: The Regents of the
+# University of California, through Lawrence Berkeley National
+# Laboratory, National Technology & Engineering Solutions of Sandia, LLC,
+# Carnegie Mellon University, West Virginia University Research
+# Corporation, University of Notre Dame, and Georgia Institute of
+# Technology. All rights reserved.
+###############################################################################
+"""
+Tests for the icons module in idaes_connectivity.
+"""
+
 from types import SimpleNamespace
 import pytest
 from idaes.models.unit_models.cstr import CSTR
+from idaes.models.unit_models.pressure_changer import PressureChanger
 
 from idaes_connectivity import icons
+
+__author__ = "Dan Gunter (LBNL)"
 
 
 class FakeUnit1:
@@ -150,3 +167,14 @@ def test_bad_configs():
     del bad[C._K_GROUPS]["idaes"][C._K_IS_DEFAULT]
     with pytest.raises(ValueError):
         C(bad)
+
+
+@pytest.mark.unit
+def test_default_config():
+
+    cfg = icons.get_default_config()
+    # test attribute selection
+    pump = PressureChanger(compressor=False)
+    compressor = PressureChanger(compressor=True)
+    assert cfg.get_icon(pump).base_name == "pump"
+    assert cfg.get_icon(compressor).base_name == "compressor"

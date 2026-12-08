@@ -1,11 +1,25 @@
+###############################################################################
+# PrOMMiS was produced under the DOE Process Optimization and Modeling
+# for Minerals Sustainability (“PrOMMiS”) initiative, and is
+# Copyright © 2024-2025 by the software owners: The Regents of the
+# University of California, through Lawrence Berkeley National
+# Laboratory, National Technology & Engineering Solutions of Sandia, LLC,
+# Carnegie Mellon University, West Virginia University Research
+# Corporation, University of Notre Dame, and Georgia Institute of
+# Technology. All rights reserved.
+###############################################################################
 """
 Configure icons
 """
 
 from dataclasses import dataclass
+from importlib.resources import files
 from io import IOBase, StringIO
+import json
 from pathlib import Path
 import yaml
+
+__author__ = "Dan Gunter (LBNL)"
 
 
 @dataclass
@@ -164,6 +178,24 @@ class IconConfig:
         pkg = m.get(self._K_DEFAULT_PACKAGE, "")
         icon_name = None
         for k, v in m[self._K_CLASS_ICONS].items():
+            # if value is dict, then obj must match all of the conditions
+            # specified in the dict
+            if isinstance(v, dict):
+                # check if all conditions are met
+                all_match = True
+                for cond_key, cond_val in v.items():
+                    # for keys starting with '@' look in CONFIG attribute
+                    if cond_key.startswith("@"):
+                        if not hasattr(obj, "CONFIG"):
+                            all_match = False
+                            break
+                        obj, cond_key = obj.CONFIG, cond_key[1:]
+                    # check if attribute is present and matches
+                    if not hasattr(obj, cond_key) or getattr(obj, cond_key) != cond_val:
+                        all_match = False
+                        break
+                if not all_match:
+                    continue  # stop
             # if name starts with '$', use as-is
             if k.startswith("$"):
                 match_name = k[1:]
@@ -193,16 +225,8 @@ class IconConfig:
         )
 
 
-__example_config = """
-icon_groups:
-    idaes:
-        default_python_package: idaes.models.unit_models
-        npm_package_name: prommis/idaes-icons
-        npm_package_version: 0.1.1
-        default_icon = "foo"
-        class_icons:
-            cstr.CSTR: icon1
-            $idaes.models.unit_models.ExampleClass: icon2
-            heat_exchanger_1D.HeatExchanger1D: icon3/variant1
-
-"""
+def default_config() -> IconConfig:
+    """Load default icon configuration from inside this package."""
+    data_file = files("idaes_connectivity.data").joinpath("icons.yaml")
+    content = yaml.safe_load(data_file.open("r", encoding="utf-8"))
+    return IconConfig(content)
