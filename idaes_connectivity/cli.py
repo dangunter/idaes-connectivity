@@ -17,7 +17,6 @@ from importlib.resources import files as imp_files
 import logging
 from pathlib import Path
 import re
-import shutil
 import sys
 
 # package
