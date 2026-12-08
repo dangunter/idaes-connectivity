@@ -169,12 +169,20 @@ def test_bad_configs():
         C(bad)
 
 
-@pytest.mark.unit
-def test_default_config():
+@pytest.fixture
+def hda():
+    from .hda import hda_flowsheet
 
-    cfg = icons.get_default_config()
-    # test attribute selection
-    pump = PressureChanger(compressor=False)
-    compressor = PressureChanger(compressor=True)
-    assert cfg.get_icon(pump).base_name == "pump"
-    assert cfg.get_icon(compressor).base_name == "compressor"
+    return hda_flowsheet.build_flowsheet()
+
+
+@pytest.mark.unit
+def test_default_config(hda):
+
+    cfg = icons.default_config()
+
+    # test attribute selection (needs a real model)
+    obj = hda.fs.C101
+    assert cfg.get_icon(obj).base_name == "compressor"
+    obj.config.compressor = False
+    assert cfg.get_icon(obj).base_name == "expander"

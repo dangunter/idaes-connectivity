@@ -178,24 +178,6 @@ class IconConfig:
         pkg = m.get(self._K_DEFAULT_PACKAGE, "")
         icon_name = None
         for k, v in m[self._K_CLASS_ICONS].items():
-            # if value is dict, then obj must match all of the conditions
-            # specified in the dict
-            if isinstance(v, dict):
-                # check if all conditions are met
-                all_match = True
-                for cond_key, cond_val in v.items():
-                    # for keys starting with '@' look in CONFIG attribute
-                    if cond_key.startswith("@"):
-                        if not hasattr(obj, "CONFIG"):
-                            all_match = False
-                            break
-                        obj, cond_key = obj.CONFIG, cond_key[1:]
-                    # check if attribute is present and matches
-                    if not hasattr(obj, cond_key) or getattr(obj, cond_key) != cond_val:
-                        all_match = False
-                        break
-                if not all_match:
-                    continue  # stop
             # if name starts with '$', use as-is
             if k.startswith("$"):
                 match_name = k[1:]
@@ -208,6 +190,37 @@ class IconConfig:
             if match_name == class_name:
                 icon_name = v
                 break
+        if not icon_name:
+            return self.default_icon(group)
+
+        # if icon 'name' is dict, then find the actual icon name
+        # based on which one matches the conditions
+        if isinstance(icon_name, dict):
+            name_dict, icon_name = icon_name, None
+            for _name, conditions in name_dict.items():
+                # check if all conditions are met
+                all_match = True
+                for cond_key, cond_val in conditions.items():
+                    # for keys starting with '_' look in CONFIG attribute
+                    if cond_key.startswith("_"):
+                        if not hasattr(obj, "config"):
+                            all_match = False
+                            break
+                        cobj, cond_key = obj.config, cond_key[1:]
+                    else:
+                        cobj = obj
+                    # check if attribute is present and matches
+                    if (
+                        not hasattr(cobj, cond_key)
+                        or getattr(cobj, cond_key) != cond_val
+                    ):
+                        all_match = False
+                        break
+                if all_match:
+                    icon_name = _name
+                    break
+        # if nothing matched the conditions, then even though the class
+        # matched, use the default icon
         if not icon_name:
             return self.default_icon(group)
 

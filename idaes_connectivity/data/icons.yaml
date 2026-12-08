@@ -29,9 +29,9 @@ icon_groups:
       # of the CONFIG ('@' prefix indicates attribute in CONFIG)
       pressure_changer.PressureChanger:
           compressor:
-              @compressor: true
-          pump:
-              @compressor: false
+              _compressor: true
+          expander:
+              _compressor: false
       # reactor-c: reactor-c
       # reactor-e: reactor-e
       gibbs_reactor.GibbsReactor: reactor-g
