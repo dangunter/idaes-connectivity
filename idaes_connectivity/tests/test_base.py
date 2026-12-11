@@ -63,7 +63,11 @@ def test_example_data(example_csv, example_mermaid):
         print(f"@ Start {name} {text},{ref}")
         # normalize ws and remove blank lines at end (if any)
 
-        items = list_rstrip([t.rstrip() for t in text.split("\n")])
+        items = []
+        for item in text.split("\n"):
+            s = item.strip()
+            if s:
+                items.append(s)
         assert len(items) == len(ref)
         # compare line by line
         for i, item in enumerate(items):
@@ -71,7 +75,7 @@ def test_example_data(example_csv, example_mermaid):
             if "icon:" in item:
                 assert "icon:" in ref[i]
             else:
-                assert item == ref[i]
+                assert item == ref[i].strip()
         print(f"@ End   {name}")
 
 
@@ -130,7 +134,7 @@ def test_unit_values_formatter():
     conn.set_unit_class(UNIT_1, test_unit_class)
     for uc_flag in (False, True):
         print(f"class={klass.__name__} unit_class={uc_flag}")
-        mmd = klass(conn, unit_values=True, unit_class=uc_flag)
+        mmd = klass(conn, unit_values=True, unit_class=uc_flag, icons=False)
         found_key, found_class = False, False
         for line in mmd.write(None).split("\n"):
             print(line)
@@ -163,6 +167,7 @@ def test_unit_and_stream_values_formatter():
                 unit_values=True,
                 stream_labels=stream_labels,
                 unit_class=uc_flag,
+                icons=False,
             )
             for line in mmd.write(None).split("\n"):
                 print(line)
@@ -179,17 +184,3 @@ def test_unit_and_stream_values_formatter():
             assert s_found_key == 1
             assert u_found_key == 1
             assert u_found_class == (1 if uc_flag else 0)
-
-
-@pytest.mark.unit
-def test_mermaid_icons():
-    model = example_flowsheet2.build()
-    conn = Connectivity(input_model=model.fs)
-    mmd = Mermaid(conn)
-
-    icon_lines = [
-        line
-        for line in mmd.write(None).splitlines()
-        if re.match(r'\s*\w+@\{icon: "idaes:', line)
-    ]
-    assert len(icon_lines) == 5

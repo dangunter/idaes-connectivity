@@ -1,3 +1,5 @@
+parameters:
+  icon_height: 50
 icon_groups:
   idaes:
     default_icon: default

@@ -51,7 +51,7 @@ except ImportError as err:
 
 # package
 from idaes_connectivity.const import Direction
-from idaes_connectivity.mermaid_icons import Icons
+from idaes_connectivity.icons import IconData, IconConfig, default_config
 
 __author__ = "Dan Gunter (LBNL)"
 
@@ -145,6 +145,7 @@ class Connectivity:
             ValueError: Invalid inputs
         """
         self._unit_classes = {}
+        self._model_objects = {}  # Maps unit names to their original model objects
         self._shortened_names = shortened_names
         self._arc_descend = True  # XXX: Maybe make this an option later?
         if units is not None and streams is not None and connections is not None:
@@ -486,6 +487,9 @@ class Connectivity:
                 # record the class of the source and dest
                 self._unit_classes[src_name] = self._model_unit_class(src)
                 self._unit_classes[dst_name] = self._model_unit_class(dst)
+                # store the original model objects
+                self._model_objects[src_name] = src
+                self._model_objects[dst_name] = dst
                 # add the stream to the rows
                 streams_idx, units_idx = self._add_model_stream(
                     streams_idx,
@@ -507,8 +511,8 @@ class Connectivity:
 
         _log.info("end:_create_from_model")
 
-    @staticmethod
     def _add_model_stream(
+        self,
         streams_idx,  # current num streams, modified and returned
         units_idx,  # current num units, modified and returned
         stream_name,  # name of stream being added
@@ -785,14 +789,18 @@ class Mermaid(Formatter):
     def __init__(
         self,
         connectivity: Connectivity,
-        icons: bool = True,
+        icons: bool | Path = True,
+        icon_group: str | None = None,
         **kwargs,
     ):
-        """Constructor. See class `defaults` for default values.
+        """Constructor. See class `defaults` for default values for Mermaid.
 
         Args:
             connectivity (Connectivity): Model connectivity
-            icons: If True, use icons for any recognized unit classes
+            icons: If True (the default), use default configuration for icons.
+                   If a Path is provided, use the configuration from the specified file.
+                   If False do not use icons.
+            icon_group (str | None): Specify the icon group to use. If None, the default group is used.
             kwargs (dict): See `Mermaid.defaults` for keywords
 
         Raises:
@@ -809,11 +817,19 @@ class Mermaid(Formatter):
         if self._stream_values:
             self._streams_with_values = set()
 
-        if icons:
-            self._icons = Icons()
-            self._icon_height = 50
-        else:
-            self._icons = None
+        # setup for using icons
+        self._use_icons = icons is not False
+        if self._use_icons:
+            if isinstance(icons, Path):
+                self._icon_config = IconConfig(icons)
+            else:
+                self._icon_config = default_config()
+            if icon_group is not None:
+                self._icon_config.set_default_group(icon_group)
+                self._group = icon_group
+            else:
+                self._group = self._icon_config.default_group
+            self._icon_height = self._icon_config.get_param("icon_height", 50)
 
     def _repr_markdown_(self):
         """Display using Markdown in a Jupyter Notebook."""
@@ -851,16 +867,19 @@ class Mermaid(Formatter):
         connections, show_streams = self._get_connections()
         # Units. Handle variations:
         #   1) plain = abbr["name"]
-        #   2) image = abbr@{ img: url, ... }
+        #   2) icons
         #   3) key/value = abbr["name"\n key="value:\n...]
         #   4) key/value but no values, like (1)
-        icon_nodes = []
+        if self._use_icons:
+            icon_nodes = []
         for name, abbr in self._conn.units.items():
             node_name, node_class = self._get_node_info(name)
-            if self._icons:
-                icon_name = self._icons.get_icon_for_class(node_class)
-                if icon_name:
-                    node_str = self._node_icon_def(abbr, node_name, icon_name)
+            if self._use_icons:
+                # Get the original model object to pass to get_icon()
+                model_obj = self._conn._model_objects.get(name)
+                icon_data = self._icon_config.get_icon(model_obj) if model_obj else None
+                if icon_data:
+                    node_str = self._icon_node_def(abbr, node_name, icon_data)
                     icon_nodes.append(abbr)
                 else:
                     node_str = self._node_generic_def(
@@ -879,10 +898,14 @@ class Mermaid(Formatter):
         for s in connections:
             outfile.write(f"{i}{s}\n")
         # Styling
-        if icon_nodes:
-            outfile.write("classDef idaesUnit fill:#cdf;\n")
+        if self._use_icons and icon_nodes:
+            outfile.write(f"\n{i}classDef idaesUnit fill:#cdf;\n")
             node_list = ",".join(icon_nodes)
-            outfile.write(f"class {node_list} idaesUnit;\n")
+            outfile.write(f"{i}class {node_list} idaesUnit;")
+
+    def _icon_node_def(self, abbr: str, node_name: str, icon_data: IconData):
+        icon_name = ":".join((self._group, icon_data.base_name))
+        return f'{abbr}@{{icon: "{icon_name}", form: "square", label: {node_name}, pos: "B", h: {self._icon_height}}}'
 
     def _node_generic_def(self, abbr: str, name: str, clazz: str, unit_name: str):
         # plain or key/value
@@ -1044,9 +1067,10 @@ class MermaidHtml(Formatter):
             output_file (str or file-like): Output file path or file-like object
         """
         f = self._get_output_stream(output_file)
-        self._write_html(f)
+        self._body(f)
+        return self._write_return(f)
 
-    def _write_html(self, f):
+    def _body(self, f):
         """Write MermaidJS HTML to file-like object.
 
         Args:
@@ -1062,31 +1086,29 @@ class MermaidHtml(Formatter):
         f.write("<pre class='mermaid'>\n")
         f.write(mmd_config)
         f.write(self._mmd.write(None))
-        f.write("\n</pre\n")
-        f.write(mmd_script)
-        f.write("</body>\n</html>\n")
+        f.write("\n</pre>\n")
+        f.write("</body>\n</html>")
+        f.flush()
         if _log.isEnabledFor(logging.DEBUG):
             _log.debug(f"_end_ write MermaidJS HTML to '{filename}'")
 
 
 mmd_icons_ver = "0.1.1"
-mmd_script = f"""
-    <script type="module">
-    import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@12/dist/mermaid.esm.min.mjs';
-    import {{ icons }} from 'https://cdn.jsdelivr.net/npm/@prommis/idaes-icons@{mmd_icons_ver}/index.mjs';
+mmd_script = f"""   <script type="module">
+        import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@12/dist/mermaid.esm.min.mjs';
+        import {{ icons }} from 'https://cdn.jsdelivr.net/npm/@prommis/idaes-icons@{mmd_icons_ver}/index.mjs';
 
-    mermaid.initialize({{ startOnLoad: true }});
-    mermaid.registerIconPacks([
-        {{
-            name: icons.prefix, // To use the prefix defined in the icon pack
-            icons,
-        }},
-    ]);
+        mermaid.initialize({{ startOnLoad: true }});
+        mermaid.registerIconPacks([
+            {{
+                name: icons.prefix, // To use the prefix defined in the icon pack
+                icons,
+            }},
+        ]);
     </script>
 """
-mmd_config = """
- ---
- config:
- theme: redux-dark
- ---
+mmd_config = """---
+config:
+    theme: redux-dark
+---
 """

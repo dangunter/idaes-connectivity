@@ -81,6 +81,14 @@ class IconConfig:
             with open(config, "r") as f:
                 self.config = yaml.safe_load(f)
         self._dg = self._default_group()
+        self._param = self.config.get("parameters", {})
+
+    def get_param(self, key: str, default=None) -> int | float | str:
+        return self._param.get(key, default)
+
+    @property
+    def default_group(self) -> str:
+        return self._dg
 
     def set_default_group(self, group: str):
         """Set group to use in for other methods, when none is specified."""

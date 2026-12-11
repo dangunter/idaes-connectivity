@@ -12,6 +12,7 @@
 Tests for the icons module in idaes_connectivity.
 """
 
+import re
 from types import SimpleNamespace
 import pytest
 from idaes.models.unit_models.cstr import CSTR
@@ -186,3 +187,50 @@ def test_default_config(hda):
     assert cfg.get_icon(obj).base_name == "compressor"
     obj.config.compressor = False
     assert cfg.get_icon(obj).base_name == "expander"
+
+
+@pytest.mark.integration
+def test_mermaid_icons(hda):
+    from idaes_connectivity.base import Connectivity, MermaidHtml
+
+    conn = Connectivity(input_model=hda)
+    m = MermaidHtml(conn)
+    html = m.write(None)
+
+    assert html.startswith("<!DOCTYPE html>\n<html>\n<head>\n")
+    assert '<script type="module">' in html
+    assert "<pre class='mermaid'>" in html
+    assert "flowchart" in html
+
+    nodes = re.findall(
+        r'^\s*(\w+)@\{icon: "idaes:([^"]+)", form: "square", '
+        r'label: "fs\.([^"]+)", pos: "B", h: 50\}$',
+        html,
+        re.MULTILINE,
+    )
+    assert {label: icon for _, icon, label in nodes} == {
+        "M101": "mixer",
+        "H101": "heater-1",
+        "R101": "reactor-s",
+        "F101": "flash",
+        "S101": "splitter",
+        "C101": "compressor",
+        "F102": "flash",
+    }
+    assert len(nodes) == 7
+    node_ids = {label: node_id for node_id, _, label in nodes}
+    edges = re.findall(r"^\s*(\w+) --> (\w+)$", html, re.MULTILINE)
+    assert set(edges) == {
+        (node_ids[source], node_ids[target])
+        for source, target in (
+            ("M101", "H101"),
+            ("H101", "R101"),
+            ("R101", "F101"),
+            ("F101", "S101"),
+            ("S101", "C101"),
+            ("C101", "M101"),
+            ("F101", "F102"),
+        )
+    }
+    assert len(edges) == 7
+    assert f"class {','.join(node_id for node_id, _, _ in nodes)} idaesUnit;" in html
